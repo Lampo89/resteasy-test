@@ -56,9 +56,10 @@ class GzipLargePayloadReproTest {
     void setupClient() {
         var port = server.getURI().getPort();
         client = (ResteasyClient) ResteasyClientBuilder
-            .newClient()
+            .newBuilder()
+            .property("dev.resteasy.entity.file.threshold", String.valueOf(100 * MB))
+            .build()
             // setting the property at client level seems not working, use instead system properties in before class
-            // .property("dev.resteasy.entity.file.threshold", String.valueOf(100 * MB))
             .register(GZIPEncodingInterceptor.class);
 
         service = client
@@ -128,7 +129,7 @@ class GzipLargePayloadReproTest {
                     req.getHeader("Content-Encoding"));
 
                 String content = req.getHeader("Content-Encoding");
-                try (var raw = new CountingInputStream(req.getInputStream()); var stream = wrap(content, raw)) {
+                try (var raw = new CountingInputStream(req.getInputStream()); var stream = wrapRawIS(content, raw)) {
                     final byte[] buffer = new byte[64 * 1024];
                     int n;
                     long gunzipped = 0;
@@ -140,7 +141,7 @@ class GzipLargePayloadReproTest {
                     resp.setStatus(HttpServletResponse.SC_OK);
 
                 } catch (Exception e) {
-                    System.out.println("[server] ERROR while consuming body: " + e);
+                    log.error("Exception while consuming body", e);
                     throw e;
                 }
 
@@ -162,7 +163,8 @@ class GzipLargePayloadReproTest {
         };
     }
 
-    private static InputStream wrap(String content, CountingInputStream is) throws IOException {
+    private static InputStream wrapRawIS(String content, CountingInputStream is) throws IOException {
+        // wrap IN input stream only when payload is gzipped. otherwise return the same IN stream
         return "gzip".equals(content) ? new GZIPInputStream(is, 64 * 1024) : is;
     }
 
